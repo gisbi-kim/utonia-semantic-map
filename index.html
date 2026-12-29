@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Utonia City-Scale Multi-View Semantic Map</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <!-- Loading Overlay -->
+  <div id="loading">
+    <div class="loader-card">
+      <div class="spinner"></div>
+      <div class="loader-title">Loading City Semantic Map…</div>
+      <div id="loading-detail" class="loader-sub">Fetching manifest</div>
+    </div>
+  </div>
+
+  <!-- Top-Left Title & Summary -->
+  <div class="panel top-left">
+    <div class="brand-row">
+      <span class="dot-live"></span>
+      <span class="eyebrow">UTONIA · MULTI-VIEW FUSION</span>
+    </div>
+    <div class="ds-switcher" id="ds-switcher" aria-label="Dataset Switcher">
+      <button class="ds-btn active" data-ds="boreas">Boreas</button>
+      <button class="ds-btn" data-ds="mulran">Sejong01</button>
+      <button class="ds-btn" data-ds="mulran_kaist02">KAIST02</button>
+      <button class="ds-btn" data-ds="mulran_riverside03">Riverside</button>
+      <button class="ds-btn" data-ds="oxford_spires">Oxford</button>
+      <button class="ds-btn" data-ds="ntu_viral">NTU</button>
+      <button class="ds-btn" data-ds="kitti_00">KITTI 00</button>
+      <button class="ds-btn" data-ds="kitti_01">KITTI 01</button>
+      <button class="ds-btn" data-ds="kitti_02">KITTI 02</button>
+      <button class="ds-btn" data-ds="kitti_05">KITTI 05</button>
+      <button class="ds-btn" data-ds="kitti_08">KITTI 08</button>
+      <button class="ds-btn" data-ds="aprl_e5_f2">E5_F2</button>
+      <button class="ds-btn" data-ds="aprl_mag4d_11">Mag4D 11</button>
+    </div>
+    <h1 id="map-title">Boreas Urban Street Semantic Map</h1>
+    <p id="map-subtitle" class="muted">View-Diverse Quality-Weighted Spherical Consensus (IRLS)</p>
+
+    <div class="stats-grid" id="stats-grid">
+      <div class="stat">
+        <span class="stat-val" id="stat-voxels">—</span>
+        <span class="stat-lbl">Voxels</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val" id="stat-frames">—</span>
+        <span class="stat-lbl">Keyframes</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val" id="stat-views">—</span>
+        <span class="stat-lbl">Avg Views</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val" id="stat-len">—</span>
+        <span class="stat-lbl">Route</span>
+      </div>
+    </div>
+
+    <div class="fusion-card" id="fusion-card">
+      <div class="fusion-title">Multi-View Fusion vs. Naive Mean</div>
+      <div class="fusion-row">
+        <span>Spatial Consistency</span>
+        <span id="metric-cons" class="mono accent">—</span>
+      </div>
+      <div class="fusion-row">
+        <span>Labels Corrected</span>
+        <span id="metric-flip" class="mono">—</span>
+      </div>
+      <div class="fusion-row">
+        <span>Mean View Agreement</span>
+        <span id="metric-conf" class="mono">—</span>
+      </div>
+      <div class="fusion-row">
+        <span>Moving Objects</span>
+        <span id="metric-moving" class="mono" style="color:#ef4444;font-weight:700;">—</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top-Right Controls -->
+  <div class="panel top-right">
+    <div class="section-label">Display Mode</div>
+    <div class="mode-grid" id="mode-grid">
+      <button data-mode="0" class="mode-btn active">Auto Semantic Seg</button>
+      <button data-mode="1" class="mode-btn">Utonia Clusters</button>
+      <button data-mode="2" class="mode-btn">Utonia PCA RGB</button>
+      <button data-mode="3" class="mode-btn">View Confidence</button>
+      <button data-mode="4" class="mode-btn">Fusion Shift</button>
+      <button data-mode="5" class="mode-btn">Elevation (HAG)</button>
+      <button data-mode="6" class="mode-btn">LiDAR Intensity</button>
+      <button data-mode="7" class="mode-btn">View Count</button>
+      <button data-mode="8" class="mode-btn" style="grid-column: span 2;">Dynamic Score (Free-Space)</button>
+    </div>
+
+    <div class="divider"></div>
+    <div class="section-label">Motion Filter</div>
+    <div class="motion-row" id="motion-row">
+      <button data-motion="all" class="chip active">All</button>
+      <button data-motion="static" class="chip">Static</button>
+      <button data-motion="moving" class="chip chip-mov">Moving Only</button>
+    </div>
+    <label class="ctx-check" id="ctx-check-wrap" style="display:none;margin-top:6px;">
+      <input id="toggle-road-ctx" type="checkbox" checked /> Keep faint road context
+    </label>
+
+    <div class="divider"></div>
+    <div class="section-label">Camera Presets</div>
+    <div class="preset-row preset-5" id="preset-row">
+      <button data-preset="overview" class="chip active">Overview</button>
+      <button data-preset="top" class="chip">Top</button>
+      <button data-preset="street" class="chip">Street</button>
+      <button data-preset="moving" class="chip chip-mov">Moving</button>
+      <button data-preset="detail" class="chip">Detail</button>
+    </div>
+
+    <div class="divider"></div>
+    <div class="control-row">
+      <label for="pt-size">Point Size</label>
+      <span id="pt-size-val" class="mono">2.2</span>
+    </div>
+    <input id="pt-size" type="range" min="0.8" max="6.0" step="0.1" value="2.2" />
+
+    <div class="control-row" style="margin-top:8px;">
+      <label for="z-clip">Max Height Filter</label>
+      <span id="z-clip-val" class="mono">All</span>
+    </div>
+    <input id="z-clip" type="range" min="1.0" max="40.0" step="0.5" value="40.0" />
+
+    <div class="toggle-row">
+      <label><input id="toggle-traj" type="checkbox" checked /> Show Trajectory</label>
+      <label><input id="toggle-grid" type="checkbox" /> Ground Grid</label>
+    </div>
+
+    <div class="divider"></div>
+    <div class="legend-header">
+      <span class="section-label" style="margin:0;">Semantic Classes</span>
+      <button id="btn-all-classes" class="mini-btn">All</button>
+    </div>
+    <div id="legend-list" class="legend-list"></div>
+    <div id="colorbar-wrap" class="colorbar-wrap hidden">
+      <div id="colorbar" class="colorbar"></div>
+      <div class="colorbar-labels">
+        <span id="cb-min">Low</span>
+        <span id="cb-mid">Mid</span>
+        <span id="cb-max">High</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom-Left Inspector -->
+  <div class="panel bottom-left" id="inspector">
+    <div class="section-label" style="margin-bottom:6px;">Voxel Inspector <span class="muted">(click any point)</span></div>
+    <div id="inspect-body" class="inspect-empty">
+      Click on the 3D map to inspect coordinates, Utonia cluster, semantic class, view count, and multi-view consensus score.
+    </div>
+  </div>
+
+  <!-- Bottom-Right Hints -->
+  <div class="hints">
+    <span><kbd>Drag</kbd> Orbit</span>
+    <span><kbd>Right-Drag</kbd> Pan</span>
+    <span><kbd>Scroll</kbd> Zoom</span>
+    <span><kbd>Dbl-Click</kbd> Fly-To</span>
+    <span><kbd>1-8</kbd> Mode</span>
+    <span><kbd>R</kbd> Reset</span>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
